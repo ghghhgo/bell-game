@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>종이 울리면</title>
+<meta name="claude:search" content="한밤의 학교에서 좀비를 피해 지하 서고와 심야 방송실을 돌파하는 오리지널 2D 도트 액션 게임. 에너지로 역할군을 고르고 라운드마다 보스와 싸운다. 강화학습(PPO)으로 배운 AI의 플레이를 보거나 직접 하거나, 브라우저에서 새 AI를 학습시킬 수 있다. Zombie school action game, reinforcement learning.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<style>
+/* 청록 칠판빛 밤 + 분필 + 비상벨의 분홍빨강. 두 테마 모두 같은 밤 */
+:root{color-scheme:dark;--bg:#12363b;--deep:#0a2226;--chalk:#f1ecd9;--dim:#a9c6c2;--hot:#ff4f74;--line:#2b5c61}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--chalk);font:16px/1.6 "Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,h3{font-family:Jua,"Gowun Dodum",sans-serif;font-weight:400;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(26px,3.6vw,36px)}h3{font-size:22px}
+.in{max-width:1180px;margin:auto;padding:0 16px}p{margin:.5em 0;max-width:66ch}
+button,select{font-family:inherit;font-size:16px;font-weight:700;line-height:1.1;min-height:44px;padding:0 14px;border:0;border-radius:8px;background:#23555b;color:var(--chalk);cursor:pointer}
+button[aria-pressed=true],button.go{background:var(--hot);color:#2b0410}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:18px 0 12px}header .in{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center}
+#stage{background:var(--deep)}#wrap{position:relative;max-width:1180px;margin:auto}#cv{display:block;width:100%;image-rendering:pixelated;touch-action:none}
+#prep{position:absolute;inset:0;background:#0a2226ee;display:none;overflow:auto;padding:18px}#prep.on{display:grid;place-content:center;gap:12px;text-align:center}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,220px));gap:10px}#cards button{padding:12px 10px;min-height:92px;display:grid;gap:5px;align-content:start}#cards small,#extra small{font-weight:400;line-height:1.35}
+#pad{display:none}#pad.on{display:block}#pad button{position:absolute;width:52px;height:52px;padding:0;background:#0a2226b8;font-size:20px}
+#bar{padding:14px 0 26px}#bar .in{display:grid;gap:12px}label{display:flex;gap:8px;align-items:center}
+@media(max-width:600px){#cards{grid-template-columns:1fr;gap:6px}#cards button{min-height:52px;padding:8px}#prep{padding:8px}#prep.on{place-content:start center;gap:7px}#wrap.big{min-height:470px}}
+</style>
+<header><div class="in"><h1>종이 울리면</h1><div class="row" id="maps" role="group" aria-label="모드"></div></div></header>
+<div id="stage"><div id="wrap"><canvas id="cv" aria-label="게임 화면"></canvas>
+<div id="pad"><button data-m="1" style="left:66px;bottom:118px" aria-label="위">▲</button><button data-m="3" style="left:12px;bottom:64px" aria-label="왼쪽">◀</button><button data-m="4" style="left:120px;bottom:64px" aria-label="오른쪽">▶</button><button data-m="2" style="left:66px;bottom:10px" aria-label="아래">▼</button><button id="hitb" style="right:16px;bottom:24px;width:84px;height:84px;border-radius:50%;font-size:16px">공격</button></div>
+<div id="prep"><h2 id="pt"></h2><div id="pe"></div><div id="cards"></div><div class="row" id="extra" style="justify-content:center"></div></div></div></div>
+<div id="bar"><div class="in">
+<div class="row" id="who" role="group" aria-label="조종"><button data-w="ai">학습한 AI</button><button data-w="rule">규칙 봇</button><button data-w="me">직접 하기</button><button data-w="live" hidden>방금 학습시킨 AI</button><button id="re">다시 시작</button></div>
+<div class="row"><label>속도 <select id="sp"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option><option value="5">5배</option></select></label><label id="cl">연습 역할군 <select id="pc"><option value="0">야구부</option><option value="1">양궁부</option><option value="2">방재부</option></select></label></div>
+<p id="tip" style="color:var(--dim);margin:0"></p></div></div>
+
+<style>
+#res{background:var(--chalk);color:#12363b;padding:44px 0 48px}#res .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;margin-top:20px}
+#res .b{display:grid;grid-template-columns:52px 1fr 62px;gap:8px;align-items:center;margin:9px 0}#res i{display:block;height:18px;background:#9db7b1;min-width:2px}#res .ai i{background:#d5224c;height:32px}#res .b b{text-align:right}#res .ai b{font-size:21px;color:#b0123a}
+@media(max-width:1000px){#res .g{grid-template-columns:1fr 1fr}}@media(max-width:560px){#res .g{grid-template-columns:1fr}}
+</style>
+<section id="res"><div class="in"><h2 id="rt"></h2><p id="rs"></p><div class="g" id="rg"></div></div></section>
+<style>
+#lab{padding:44px 0}#lab .g{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;margin-top:8px}#ch{width:100%;height:270px;display:block}#nums{display:flex;gap:28px;margin:16px 0}#nums b{display:block;font:400 32px/1.1 Jua,sans-serif;color:var(--hot)}
+#how{background:#5b1a35;padding:44px 0 52px}#how .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 44px;margin-top:14px}#how li{margin:5px 0}#how ul{padding-left:20px;margin:8px 0 18px}
+@media(max-width:800px){#lab .g,#how .g{grid-template-columns:1fr}}
+</style>
+<section id="lab"><div class="in"><h2>새 AI를 처음부터 키워 보기</h2><div class="g"><div><p>아무것도 모르는 AI를 이 브라우저에서 학습시킵니다. 깰수록 좀비가 늘고 보스 체력이 높아집니다.</p>
+<div class="row"><select id="lm" aria-label="학습할 맵"></select><button id="lt" class="go">학습 시작</button><button id="lu" hidden>이 AI를 게임에 넣기</button></div>
+<div id="nums"><div><b id="n1">0</b>학습 스텝</div><div><b id="n2">–</b>최근 클리어율</div><div><b id="n3">–</b>난이도</div></div><p id="lmsg" style="color:var(--dim)"></p></div><svg id="ch" role="img" aria-label="학습 곡선"></svg></div></div></section>
+<section id="how"><div class="in"><h2>게임 규칙</h2><div class="g"><div><h3>라운드</h3><ul>
+<li>라운드마다 필드를 깨고 보스를 1분 안에 쓰러뜨립니다. 모두 3라운드입니다.</li><li>한 대 맞으면 바로 쓰러집니다. 좀비에 닿거나, 붉은 바닥이 터질 때 그 위에 있으면 끝입니다.</li>
+<li>제자리에서는 방향을 바꿀 수 없습니다. 한 칸이라도 움직여야 그쪽을 봅니다.</li><li>2라운드는 좀비 체력 +20%, 3라운드는 +50%입니다.</li><li>에너지 10으로 시작합니다. 도시락 상자를 부수면 5, 라운드를 깨면 10을 얻습니다.</li><li>에너지로 역할군을 바꾸거나 무작위로 뽑고(5), 훈련(15)으로 공격력을 10% 올립니다.</li></ul>
+<h3>AI가 배우는 방법</h3><p>0.1초마다 이동 5가지와 공격 버튼(누르고 있기, 떼기)을 고릅니다. 목표에 다가가거나 적을 때리면 점수를 얻고, 클리어하면 +3, 쓰러지면 -2.5입니다. 알고리즘은 PPO이고, 세 역할군과 네 맵을 신경망 하나가 모두 맡습니다. 라운드 사이 에너지 쓰기는 정해진 규칙을 따릅니다.</p></div>
+<div><h3>적</h3><ul id="zt"></ul><p style="color:#f0c3cf">이름, 캐릭터, 맵, 보스 모두 새로 만든 오리지널 게임입니다.</p></div></div></div></section>
+<script src="core.js"></script><script src="weights.js"></script><script src="data.js"></script>
+<script>{
+const C=BELL(),$=i=>document.getElementById(i),cv=$('cv'),g=cv.getContext('2d'),U=48,FT='Jua,"Noto Sans CJK KR","Malgun Gothic",sans-serif';
+const dec=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
+const nets={ai:new C.Net(dec(WEIGHTS.w)),live:null};
+const S={mode:-1,who:'ai',sp:1,cls:0,win:0,n:0,dn:1};let R={},env,acc=0,last=0,end=0,wait=0,snap=new Map,pr=null,act=0,parts=[],shake=0;
+const HP=[1,1.2,1.5],keys={ArrowUp:1,KeyW:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowRight:4,KeyD:4};let order=[],tap=0,hold=false,rel=false;
+const camp=()=>S.mode<0;
+function load(st,o={}){env=new C.Env(o.seed||(Date.now()+S.n*97)%1e9+1);env.reset({stage:st,cls:camp()?Math.max(0,R.cls):S.cls,hp:camp()?HP[R.round]:1,atk:camp()?R.atk:1,dense:S.dn,hearts:o.hearts});snap.clear();acc=end=0;pr=null;act=0;hold=rel=false;parts=[]}
+function begin(o){if(camp()){R={round:0,part:0,energy:10,cls:-1,atk:1,over:false};load(0);prep()}else{shut();load(S.mode,o)}}
+function prep(){R.prep=true;wait=1.8;$('prep').className='on';$('wrap').className='big';cards()}
+function shut(){R.prep=false;$('prep').className='';$('wrap').className=''}
+function cards(){$('pt').textContent=(R.round+1)+'라운드 준비 · '+C.STAGES[field()].name;$('pe').textContent=`에너지 ${R.energy} · 공격력 +${Math.round((R.atk-1)*100)}%`;
+ $('cards').innerHTML=C.CLS.map((c,i)=>`<button data-c="${i}" aria-pressed="${R.cls===i}" ${R.cls!==i&&R.energy<c.cost?'disabled':''}><span>${c.name}${R.cls===i?' (지금)':' · 에너지 '+c.cost}</span><small>${c.info}</small></button>`).join('');
+ $('extra').innerHTML=`<button data-x="rnd" ${R.energy<5?'disabled':''}>무작위 뽑기 · 5</button><button data-x="up" ${R.energy<15||R.cls<0?'disabled':''}>훈련 공격력 +10% · 15</button><button data-x="go" class="go" ${R.cls<0?'disabled':''}>출발</button>`}
+const field=()=>[0,2,R.last??=Math.random()<.5?0:2][R.round];
+function buy(x,c){if(c!=null){if(R.cls!==c&&R.energy>=C.CLS[c].cost){R.energy-=C.CLS[c].cost;R.cls=c}}else if(x==='rnd'&&R.energy>=5){R.energy-=5;R.cls=Math.random()*3|0}else if(x==='up'&&R.energy>=15){R.energy-=15;R.atk+=.1}else if(x==='go'&&R.cls>=0){R.part=0;shut();load(field());return}cards()}
+$('prep').onclick=e=>{const b=e.target.closest('button');if(b)buy(b.dataset.x,b.dataset.c&&+b.dataset.c)};
+function auto(){if(R.cls<0)buy('rnd');while(R.energy>=15)buy('up');buy('go')}
+function ended(){S.n++;const ok=env.done===1;if(!camp()){if(ok)S.win++;load(S.mode);return}
+ R.energy+=env.food;if(!ok){begin();return}
+ if(!R.part){R.part=1;load(field()+1,{hearts:env.p.hearts});return}
+ R.energy+=10;if(++R.round>2){S.win++;begin()}else prep()}
+function step(){snap.clear();snap.set(env.p,env.pos(env.p));for(const z of env.zs)snap.set(z,env.pos(z));const h0=env.p.hearts,z0=env.zs,hz0=env.hz;
+ if(S.who==='me'){act=(order.at(-1)||tap)+(rel?5:hold?0:10);rel=false;tap=0}else if(S.who==='rule'){act=C.ruleBot(env);pr=null}else{const n=nets[S.who];n.forward(env.observe(),0);act=n.best();pr=n.pr}
+ env.step(act);if(env.p.hearts<h0)shake=.3;for(const z of z0)if(!env.zs.includes(z)){const q=snap.get(z)||env.pos(z);for(let i=0;i<(z.d.boss?40:9);i++)parts.push([q[0]+.5,q[1]+.3,(Math.random()-.5)*5,-Math.random()*4,.5+Math.random()*.3,i%2?'#f1ecd9':'#6a5cc0'])}
+ for(const h of hz0)if(!env.hz.includes(h))for(let i=0;i<12;i++)parts.push([h.x0+Math.random()*(h.x1-h.x0+1),h.y0+Math.random()*(h.y1-h.y0+1),(Math.random()-.5)*3,-Math.random()*4,.4,'#ff4f74']);
+ if(env.done)end=1.5}
+
+// 도트 캐릭터 (직접 디자인). d: 1 뒤, 2 앞, 3 왼쪽, 4 오른쪽
+const px=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+function hum(o,d,w,hurt){const f=c=>hurt?'#fff':c,s=d===3?-1:d===4?1:0,p=(c,x,y,W,H)=>px(f(c),x,y,W,H);
+ p(o.shoe,-4,-3+(w>0?-1:0),3,3);p(o.shoe,1,-3+(w<0?-1:0),3,3);p(o.leg,-4,-6+(w>0?-1:0),3,3);p(o.leg,1,-6+(w<0?-1:0),3,3);
+ const W=o.fat?8:5;p(o.top,-W,-13,W*2,8);p(o.dark,-W,-7,W*2,2);if(o.mark&&d!==1)o.mark(p,s);
+ p(o.top,-W-2,-12+(w>0?1:0),2,5);p(o.top,W,-12+(w<0?1:0),2,5);p(o.skin,-W-2,-8+(w>0?1:0),2,2);p(o.skin,W,-8+(w<0?1:0),2,2);
+ p(o.hair,-6,-24,12,11);if(d!==1){p(o.skin,s<0?-6:s>0?-3:-5,-20,s?9:10,7);p(o.eye,s<0?-5:s>0?3:-3,-18,2,3);p(o.eye,s<0?-1:s>0?-1:2,-18,2,3)}if(o.hat)o.hat(p,s,d)}
+const INK='#6f86c9',ZE='#fff7a8';
+const PC=[{hair:'#5a3a2a',skin:'#f0c9a0',top:'#f1ecd9',dark:'#cfc6aa',leg:'#f1ecd9',shoe:'#23323a',eye:'#23181a',mark:(p,s)=>{p('#2f7fd0',-1+s*2,-12,2,6)},hat:(p,s,d)=>{p('#2f7fd0',-6,-25,12,4);if(d!==1)p('#1f5c9c',s<0?-9:s>0?3:-5,-21,s?6:10,2)}},
+ {hair:'#e7a13d',skin:'#f3d0ae',top:'#3f9b72',dark:'#2c7454',leg:'#2b3d4a',shoe:'#1b262d',eye:'#23181a',mark:(p,s)=>p('#f1ecd9',-4,-12,2,7),hat:(p,s,d)=>{p('#e7a13d',6,-22,3,9);p('#f1ecd9',5,-22,2,2)}},
+ {hair:'#2d2a3e',skin:'#d9a57d',top:'#f08a3c',dark:'#c2611d',leg:'#8a4a22',shoe:'#23181a',eye:'#23181a',mark:(p,s)=>p('#fff7a8',-5,-10,10,2),hat:(p,s,d)=>{p('#f1ecd9',-7,-26,14,5);p('#ff4f74',-1,-28,2,4)}}];
+const ZP={doze:{hair:'#8d97b8',skin:INK,top:'#c9b8e8',dark:'#a592cf',leg:'#a592cf',shoe:'#52608f',eye:'#23305c',hat:(p,s)=>{p('#ff9db0',-6,-26,12,4);p('#ff9db0',6,-24,4,3);p('#fff',9,-22,3,3)}},
+ dash:{hair:'#23305c',skin:INK,top:'#e8e4d4',dark:'#bdb8a4',leg:'#394a80',shoe:'#f1ecd9',eye:ZE,mark:p=>p('#ff4f74',-1,-12,2,5),hat:(p,s)=>p('#d9a45c',4-s*2,-17,5,4)},
+ big:{fat:1,hair:'#f1ecd9',skin:INK,top:'#f1ecd9',dark:'#c4bca2',leg:'#394a80',shoe:'#23305c',eye:ZE,mark:p=>p('#d98f3a',-4,-11,8,4),hat:p=>{p('#fff',-7,-29,14,6);p('#d8d2bd',-6,-24,12,2)}}};
+function mob(z,t,w){const h=z.hurt>0,f=c=>h?'#fff':c,p=(c,x,y,W,H)=>px(f(c),x,y,W,H),e=Math.sin(t*5+z.id);
+ if(ZP[z.k])return hum(ZP[z.k],z.dir,w,h);
+ if(z.k==='blink'){const y=-3+e*1.5|0;p('#ffe08a',-5,-22+y,10,12);p('#fff7d6',-3,-20+y,4,5);p('#8a94a0',-4,-10+y,8,5);p('#5d6670',-3,-8+y,6,1);p('#23305c',-3,-16+y,2,3);p('#23305c',1,-16+y,2,3)}
+ else if(z.k==='spit'){p('#23305c',-7,-15,14,14);p('#3c4d8c',-6,-14,4,11);p('#8a94a0',-4,-19,8,4);p('#ff4f74',-4,-11,3,3);p('#ff4f74',2,-11,3,3);p('#101a3a',-2,-6+(z.wait>0?-1:0),5,z.wait>0?4:2)}
+ else if(z.k==='fee'){const c=['#a8483f','#3f7d77','#c7963f','#6a5cc0'];for(let i=0;i<4;i++){const s=16-i*2,o=Math.sin(t*3+i)*1.5|0;p(c[i],-s+o,-10-i*9,s*2,9);p('#f1ecd9',-s+2+o,-4-i*9,s*2-4,2)}p('#fff7a8',-6,-34,4,4);p('#fff7a8',3,-34,4,4);p('#1b262d',-5,-28,11,z.rage?4:2);p(c[1],-22,-20+e*2,6,10);p(c[2],17,-20-e*2,6,10)}
+ else{p('#2b3140',-13,-28,26,20);p(z.rage?'#5b1a35':'#17404a',-11,-26,22,16);for(let i=0;i<6;i++)p(z.rage?'#ff4f74':'#7fe0d0',-10+((t*40+i*37)%18|0),-25+i*2.6,3,1);p('#fff',-7,-21,4,5);p('#fff',4,-21,4,5);p('#111',-5,-19,2,2);p('#111',5,-19,2,2);p('#8a94a0',-8,-36,2,8);p('#8a94a0',6,-36,2,8);p('#4a5264',-6,-8,4,8);p('#4a5264',3,-8,4,8)}}
+function weapon(p,x,y,t){const d=p.dir,f=env.fx.at(-1),sw=f&&f.age<.15,ch=p.ch>=C.CHARGE;g.save();g.translate(x,y);g.rotate(d===1?-1.57:d===2?1.57:d===3?3.14:0);
+ if(env.cls===0){g.rotate(sw?1.1:ch?-1.5:-.9);px('#d9a45c',6,-2,16,4);px('#a8743a',5,-1,4,2)}else if(env.cls===1){g.strokeStyle='#d9a45c';g.lineWidth=2.5;g.beginPath();g.arc(6,0,9,-1.2,1.2);g.stroke();px('#f1ecd9',p.ch>0?1:4,-.7,14,1.5)}else{px('#ff4f74',3,-4,8,8);px('#1b262d',11,-2,6,3)}g.restore()}
+
+let bg,bgs=-1,view={w:0,h:0};const H=(x,y,k=1)=>{let n=x*374761+y*668265+k*9176;n=(n^n>>13)*1274126177;return((n^n>>16)>>>0)/4294967296};
+function paint(){const s=env.st,lib=env.stage<2;bg=document.createElement('canvas');bg.width=s.w*U;bg.height=s.h*U;const b=bg.getContext('2d'),r=(c,x,y,w,h)=>{b.fillStyle=c;b.fillRect(x,y,w,h)};
+ for(let y=0;y<s.h;y++)for(let x=0;x<s.w;x++){const c=s.grid[y][x],X=x*U,Y=y*U,q=H(x,y),edge=!x||!y||x===s.w-1||y===s.h-1;
+  if(lib){r((x+y)%2?'#2c6a68':'#296361',X,Y,U,U);r('#35787580',X+22,Y+22,4,4);if(q>.95){r('#f1ecd9',X+12,Y+14,18,13);r('#a9c6c2',X+15,Y+18,12,2)}}
+  else{r((x>>1)+(y>>1)&1?'#7c3150':'#76304c',X,Y,U,U);if(q>.94)r('#5c2039',X+10,Y+20,28,4)}
+  if(c==='#'){if(edge){r(lib?'#16282e':'#241a33',X,Y,U,U);r(lib?'#24434a':'#3b2b52',X,Y+36,U,12);if(!lib&&!y&&x%4<2)r('#3fc47a',X,Y+8,U,24)}
+   else if(env.stage===0){r('#d3b98a',X+4,Y,40,U);r('#b3966a',X+22,Y,4,U);for(let i=0;i<4;i++)r(['#a8483f','#3f7d77','#c7963f','#6a5cc0','#f1ecd9'][H(x,y,i+3)*5|0],X+7,Y+2+i*12,13,9),r(['#c7963f','#6a5cc0','#a8483f','#f1ecd9','#3f7d77'][H(x,y,i+13)*5|0],X+28,Y+2+i*12,13,9)}
+   else{r('#6d8a86',X+4,Y,40,U);r('#a9c6c2',X+4,Y,40,8);r('#4c6865',X+4,Y+40,40,8)}}
+  if(c==='d'){if(lib){r('#7a5a3c',X+2,Y+8,44,38);r('#b98c5a',X+2,Y+4,44,30);r('#f1ecd9',X+14,Y+10,18,12)}else if(env.stage===3){r('#2b3140',X,Y+4,U,40);r('#434c62',X,Y+4,U,24);for(let i=0;i<4;i++)r(['#7fe0d0','#ff4f74','#ffe08a'][H(x,y,i)*3|0],X+6+i*10,Y+12,6,6)}else if(x<9){r('#23305c',X,Y+6,U,40);r('#5b78c9',X,Y+4,U,26);r('#8fa8ec',X,Y+4,U,4)}else if(x<14){r('#1b1524',X+20,Y+24,8,22);r('#4a5264',X+8,Y+8,32,20);r('#7fe0d0',X+2,Y+13,8,10)}else{r('#3b2b52',X+3,Y+8,42,38);r('#ffb84d',X+4,Y+6,40,20);r('#d98f3a',X+4,Y+26,40,10)}}
+  if(c==='G'){b.globalAlpha=.6;r('#3fc47a',X,Y,U,U);b.globalAlpha=1}}
+ if(s.doors)for(const[x,y]of s.doors){r('#0a0a14',x*U+(x>5?36:0),y*U+4,12,U-8)}}
+function size(){const W=$('wrap').clientWidth,s=env.st;view.w=Math.min(s.w,W<560?9:W<900?15:19);view.h=Math.min(s.h,11);cv.width=view.w*U;cv.height=view.h*U;cv.style.aspectRatio=view.w+'/'+view.h}
+function tag(s,x,y,al){g.font='20px '+FT;const w=g.measureText(s).width+22;px('#0a2226d9',al?x-w:x,y,w,34);g.fillStyle='#f1ecd9';g.textAlign='left';g.fillText(s,(al?x-w:x)+11,y+24)}
+function render(al,t,dt=.016){if(bgs!==env.stage){bgs=env.stage;paint();size()}const s=env.st,p=env.p,at=o=>{const n=env.pos(o),q=snap.get(o);return!q||Math.abs(n[0]-q[0])+Math.abs(n[1]-q[1])>1.6?n:[q[0]+(n[0]-q[0])*al,q[1]+(n[1]-q[1])*al]},P=at(p);
+ shake=Math.max(0,shake-dt);const cx=Math.max(0,Math.min(s.w-view.w,P[0]+.5-view.w/2)),cy=Math.max(0,Math.min(s.h-view.h,P[1]+.5-view.h/2)),ox=Math.round(-cx*U+Math.sin(t*70)*shake*20),oy=Math.round(-cy*U);
+ g.imageSmoothingEnabled=false;g.setTransform(1,0,0,1,0,0);px('#0a2226',0,0,cv.width,cv.height);g.drawImage(bg,ox,oy);g.translate(ox,oy);
+ for(const h of env.hz){const x=h.x0*U,y=h.y0*U,w=(h.x1-h.x0+1)*U,hh=(h.y1-h.y0+1)*U,k=1-h.t/h.T;g.globalAlpha=.25+.4*k;px('#ff4f74',x,y,w,hh);g.globalAlpha=1;g.strokeStyle='#ffd0da';g.lineWidth=3;g.strokeRect(x+2,y+2,w-4,hh-4)}
+ for(const k of env.crates){const x=k[0]*U,y=k[1]*U;px('#0a222666',x+8,y+38,32,6);px('#d98f3a',x+8,y+14,32,26);px('#ffb84d',x+8,y+12,32,8);px('#f1ecd9',x+20,y+20,8,12)}
+ for(const f of env.fx){const D=[C.DX[f.dir],C.DY[f.dir]],m=(f.len-.5)/2,L=f.len+.5,hx=(f.x+.5+D[0]*m)*U,hy=(f.y+.5+D[1]*m)*U,k=1-f.age/.3,wd=f.cls===1?.14:f.wide*2,W=(D[0]?L:wd)*U,h=(D[0]?wd:L)*U;g.globalAlpha=.6*k;px(f.cls===2?'#eafcff':f.full?'#ffe08a':'#f1ecd9',hx-W/2,hy-h/2,W,h);g.globalAlpha=1}
+ for(const[o,q]of[...env.zs,p].map(o=>[o,at(o)]).sort((a,b)=>a[1][1]-b[1][1])){const X=(q[0]+.5)*U,Y=(q[1]+.82)*U,w=o.prog<1?(Math.sin(t*16+(o.id||0))>0?1:-1):0,big=o.d&&o.d.boss;
+  g.fillStyle='#0005';g.beginPath();g.ellipse(X,Y,big?44:18,big?14:7,0,0,7);g.fill();if(o===p&&p.inv>0&&(t*12|0)%2)continue;
+  g.save();g.translate(X,Y);if(o===p&&env.done===2)g.rotate(1.57);g.scale(o===p?2:big?2.6:2,o===p?2:big?2.6:2);if(o===p){if(p.dir===1)weapon(p,4,-9,t);hum(PC[env.cls],p.dir,w,0);if(p.dir!==1)weapon(p,p.dir===2?-4:p.dir===3?-5:5,-9,t)}else mob(o,t,w);g.restore();
+  if(o===p){if(p.ch>0){g.strokeStyle=p.ch>=C.CHARGE?'#ff4f74':'#f1ecd9';g.lineWidth=5;g.beginPath();g.arc(X,Y-24,34,-1.57,-1.57+6.283*Math.min(1,p.ch/C.CHARGE));g.stroke()}}
+  else{if(o.slow){g.globalAlpha=.4;px('#eafcff',X-18,Y-12,36,12);g.globalAlpha=1}if(o.d.tp&&o.aggro){g.strokeStyle='#ffe08a';g.lineWidth=3;g.beginPath();g.arc(X,Y-26,30,-1.57,-1.57+6.283*(1-o.tm/o.d.per));g.stroke()}if(!big&&o.hp<o.max){px('#0a2226',X-20,Y-62,40,6);px('#ff4f74',X-19,Y-61,38*o.hp/o.max,4)}}}
+ parts=parts.filter(q=>(q[4]-=dt)>0);for(const q of parts){q[0]+=q[2]*dt;q[1]+=q[3]*dt;q[3]+=9*dt;px(q[5],q[0]*U,q[1]*U,6,6)}
+ g.setTransform(1,0,0,1,0,0);const W=cv.width,h=cv.height,B=env.zs.find(z=>z.d.boss),sm=W<500;
+ tag((camp()?(R.round+1)+'R ':'')+(sm?s.name:s.name+' · '+s.goal),10,10);tag(Math.ceil(Math.max(0,s.time-env.t))+'초',W-10,10,1);
+ if(camp())tag('에너지 '+(R.energy+env.food),W-10,50,1);
+ if(B){const w=Math.min(420,W-150);px('#0a2226d9',W/2-w/2-4,54,w+8,26);px(B.rage?'#ff4f74':'#ffb84d',W/2-w/2,58,w*B.hp/B.max,18);g.fillStyle='#fff';g.textAlign='center';g.font='17px '+FT;g.fillText(B.d.name,W/2,73)}
+ if(S.who!=='me'){const m=act%5,b=act/5|0,q=d=>pr?pr[d]+pr[d+5]:m===d?1:0,sq=(x,y,d)=>{px('#0a2226c0',x,y,32,32);g.globalAlpha=q(d);px('#ff4f74',x+2,y+2,28,28);g.globalAlpha=1};sq(46,h-112,1);sq(12,h-78,3);sq(80,h-78,4);sq(46,h-44,2);g.fillStyle='#0a2226c0';g.beginPath();g.arc(W-52,h-52,36,0,7);g.fill();g.fillStyle=b===1?'#ff4f74':'#f1ecd9';g.textAlign='center';g.font='18px '+FT;g.fillText(b===1?'공격':p.cd>0?'대기':'모으기',W-52,h-46)}
+ if(env.done){px('#0a2226cc',0,h/2-54,W,100);g.fillStyle=env.done===1?'#7fe0d0':'#ff4f74';g.textAlign='center';g.font='42px '+FT;const fin=camp()&&R.round===2&&R.part===1;g.fillText(env.done===1?(fin?'학교 탈출 성공':'클리어'):env.done===2?'쓰러짐':'시간 초과',W/2,h/2);g.fillStyle='#f1ecd9';g.font='18px '+FT;g.fillText(env.done===2?env.killer+'에게 당함':env.t.toFixed(1)+'초, '+env.kills+'마리 처치',W/2,h/2+30)}}
+function loop(ts){const d=Math.min(.1,(ts-last)/1000||0);last=ts;if(!document.hidden){if(R.prep){if(S.who!=='me'&&(wait-=d*S.sp)<=0)auto()}else if(env.done){if((end-=d*Math.max(1,S.sp/2))<=0)ended()}else{acc+=d*S.sp;while(acc>=.1&&!env.done){acc-=.1;step()}}render(env.done?1:Math.min(1,acc/.1),ts/1000,d)}requestAnimationFrame(loop)}
+
+$('maps').innerHTML='<button data-s="-1">3라운드 도전</button>'+C.STAGES.map((s,i)=>`<button data-s="${i}">${s.name}</button>`).join('');$('lm').innerHTML=C.STAGES.map((s,i)=>`<option value="${i}">${s.name}</option>`).join('');$('lm').value=1;
+const TIP={ai:()=>`약 ${Math.round(WEIGHTS.steps/1e6)*100}만 스텝을 연습한 AI입니다. 왼쪽 아래 십자키가 진할수록 그 방향을 누를 확률이 높습니다.`,rule:()=>'목표로 가다가 적이 사거리에 들어오면 공격하는, 학습하지 않은 봇입니다.',me:()=>'이동은 방향키나 WASD, 공격은 스페이스. 0.8초 누르고 있다가 떼면 강한 공격이 나갑니다. 한 대만 맞아도 쓰러지니 붉은 바닥은 터지기 전에 피하세요.',live:()=>'아래에서 학습시킨 AI입니다. 학습하는 동안 실력이 계속 바뀝니다.'};
+function sync(){for(const b of $('maps').children)b.setAttribute('aria-pressed',+b.dataset.s===S.mode);for(const b of $('who').querySelectorAll('[data-w]'))b.setAttribute('aria-pressed',b.dataset.w===S.who);$('tip').textContent=TIP[S.who]();$('cl').hidden=camp();$('cl').style.display=camp()?'none':'';$('pad').className=S.who==='me'&&matchMedia('(pointer:coarse)').matches?'on':''}
+$('maps').onclick=e=>{const s=e.target.dataset.s;if(s){S.mode=+s;S.dn=1;begin();sync();e.target.blur()}};$('who').onclick=e=>{const w=e.target.dataset.w;if(w){S.who=w;S.dn=1;begin();sync();e.target.blur()}};
+$('re').onclick=e=>{begin();e.target.blur()};$('sp').onchange=e=>{S.sp=+e.target.value;e.target.blur()};$('pc').onchange=e=>{S.cls=+e.target.value;e.target.blur();begin()};
+const press=m=>{tap=m;order=order.filter(x=>x!==m);order.push(m)},lift=m=>order=order.filter(x=>x!==m);
+addEventListener('keydown',e=>{if(S.who!=='me'||R.prep||/INPUT|SELECT/.test(e.target.tagName))return;if(keys[e.code]){press(keys[e.code]);e.preventDefault()}if(e.code==='Space'){hold=true;e.preventDefault()}});
+addEventListener('keyup',e=>{if(keys[e.code])lift(keys[e.code]);if(e.code==='Space'&&hold){hold=false;rel=true}});addEventListener('blur',()=>{order=[];hold=false});
+for(const b of document.querySelectorAll('[data-m]')){b.onpointerdown=e=>{e.preventDefault();press(+b.dataset.m)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>lift(+b.dataset.m)}
+$('hitb').onpointerdown=e=>{e.preventDefault();hold=true};$('hitb').onpointerup=$('hitb').onpointercancel=()=>{if(hold){hold=false;rel=true}};
+
+const N3=['random','rule','aiGreedy'],NM=['무작위','규칙 봇','AI'],cr=(k,s,h=1)=>RESULT[k+'|'+s+'|'+h][0];
+$('rt').textContent=`AI 클리어율: 지하 서고 ${cr('aiGreedy',0)}%, 방송실 ${cr('aiGreedy',2)}%`;$('rs').textContent=`학습에 쓰지 않은 배치로 맵마다 ${RESULT_N}판씩, 세 역할군을 고르게 돌린 결과입니다.`;
+$('rg').innerHTML=C.STAGES.map((s,i)=>`<div><h3>${s.name}</h3>${N3.map((k,j)=>`<div class="b${j===2?' ai':''}"><span>${NM[j]}</span><i style="width:${cr(k,i)}%"></i><b>${cr(k,i)}%</b></div>`).join('')}<p>체력 +50%일 때 AI ${cr('aiGreedy',i,1.5)}%</p></div>`).join('');
+const ZI={doze:'느릿느릿 걷다가 3칸마다 존다',dash:'빠르게 쫓아온다',big:'체력이 많다',blink:'노란 고리가 차면 2칸 순간이동. 밀리지 않는다',spit:'발밑에 잉크를 쏜다',fee:'서고 보스. 발밑 3x3칸에 책을 떨어뜨린다. 체력 절반부터 더 빠르고 여러 곳에 떨어진다',noise:'방송실 보스. 가로세로로 전파를 쏘고 자리를 옮긴다. 지각생을 부른다'};
+$('zt').innerHTML=C.KINDS.map(k=>`<li><b>${C.Z[k].name}</b> (체력 ${C.Z[k].hp}): ${ZI[k]}</li>`).join('');
+
+let wk=null,pts=[];
+function chart(){const el=$('ch'),W=el.clientWidth||600,h=270,l=44,b=30,pt=28,live=pts.length>0,D=live?pts.map(p=>[p.steps,p.level]):CURVE.map(c=>[c.steps,c.level.reduce((a,b)=>a+b)/4]),mx=Math.max(1,...D.map(d=>d[0])),x=v=>l+(W-l-14)*v/mx,y=v=>pt+(h-b-pt)*(1-v),T='fill="#a9c6c2" font-size="14"';
+ el.setAttribute('viewBox',`0 0 ${W} ${h}`);el.innerHTML=`<text x="0" y="15" ${T}>${live?'지금 학습 중인 AI가 도달한 난이도 (%)':'위 AI가 ‘한 대 맞으면 끝’ 규칙을 배울 때 도달한 난이도 (%, 네 맵 평균)'}</text>`+[0,.5,1].map(v=>`<line x1="${l}" x2="${W-14}" y1="${y(v)}" y2="${y(v)}" stroke="#2b5c61"/><text x="${l-8}" y="${y(v)+5}" text-anchor="end" ${T}>${v*100}</text>`).join('')+`<polyline fill="none" stroke="#ff4f74" stroke-width="3" points="${D.map(d=>x(d[0]).toFixed(1)+','+y(d[1]).toFixed(1)).join(' ')}"/><text x="${W-14}" y="${h-6}" text-anchor="end" ${T}>${(mx/1e4).toFixed(0)}만 스텝</text>`}
+function stop(){wk?.terminate();wk=null;$('lt').textContent='처음부터 다시 학습'}
+$('lt').onclick=()=>{if(wk){stop();$('lmsg').textContent='학습을 멈췄습니다. 지금까지 배운 AI는 게임에 넣을 수 있습니다.';return}
+ pts=[];const src=`${BELL};const C=BELL();onmessage=e=>{const P=C.initParams(new Float32Array(C.NP),e.data.seed),T=new C.PPO(P,{envs:64,T:64,seed:e.data.seed,stages:[e.data.stage]});T.lr=7e-4;T.epochs=4;let L=[];const go=()=>{L=L.concat(T.iterate()).slice(-120);postMessage({steps:T.steps,clear:L.filter(l=>l[1]===1).length/(L.length||1),level:T.level[e.data.stage],P:P.slice()});setTimeout(go)};go()}`;
+ try{wk=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})))}catch(e){$('lmsg').textContent='이 브라우저에서는 학습을 실행할 수 없습니다.';return}
+ $('lt').textContent='학습 멈추기';$('lmsg').textContent='난이도가 오르내리는 것은 정상입니다. 탭을 오래 켜 둘수록 강해집니다.';
+ wk.onmessage=e=>{const d=e.data;pts.push(d);nets.live=nets.live||new C.Net(d.P);nets.live.P=d.P;d.P=null;$('n1').textContent=(d.steps/1e4).toFixed(1)+'만';$('n2').textContent=Math.round(d.clear*100)+'%';$('n3').textContent=Math.round(d.level*100)+'%';$('lu').hidden=false;$('who').querySelector('[data-w=live]').hidden=false;chart()};
+ wk.onerror=()=>{stop();$('lmsg').textContent='학습 중 오류가 나서 멈췄습니다. 다시 시작해 주세요.'};wk.postMessage({seed:Date.now()%1e6+1,stage:+$('lm').value})};
+$('lu').onclick=()=>{S.who='live';S.mode=+$('lm').value;S.dn=Math.max(.1,pts.at(-1)?.level||.1);begin();sync();$('stage').scrollIntoView({block:'center'})};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({mode:S.mode,who:S.who==='live'?'ai':S.who,sp:S.sp,cls:S.cls}));
+const boot=d=>{Object.assign(S,d||{});$('sp').value=S.sp;$('pc').value=S.cls;begin();sync();chart()};boot();hot?.ready?.(d=>d&&d.who&&boot(d));
+const ro=new ResizeObserver(()=>{size();chart()});ro.observe($('wrap'));
+window.__g={S,get env(){return env},get R(){return R},load,step,render,shut,auto,clearFx(){parts=[];shake=0}};
+requestAnimationFrame(loop);
+}</script></body></html>
